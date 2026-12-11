@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/darinkelkhoff/connectedCli/internal/feed"
 )
 
 // Segment is one timestamped transcript line.
@@ -25,6 +27,8 @@ type Segment struct {
 var pBlockRe = regexp.MustCompile(`(?s)<p id="(\d+)"[^>]*>(.*?)</p>`)
 
 // playGlyphRe strips the ◼/► play-control glyph entities and stray timestamps.
+var transcriptLinkRe = regexp.MustCompile(`(?s)<a\b[^>]*>.*?</a>`)
+
 var playGlyphRe = regexp.MustCompile(`&#9724;|&#9658;|◼|►|\d{2}:\d{2}:\d{2}`)
 
 // parseTranscript extracts ordered timestamped segments from an episode page.
@@ -32,9 +36,9 @@ func parseTranscript(htmlStr string) []Segment {
 	var segs []Segment
 	for _, m := range pBlockRe.FindAllStringSubmatch(htmlStr, -1) {
 		secs, _ := strconv.Atoi(m[1])
-		inner := tagRe.ReplaceAllString(m[2], " ")     // drop <a> control tags
-		inner = playGlyphRe.ReplaceAllString(inner, " ") // drop play glyphs + timestamp
-		inner = html.UnescapeString(inner)               // &#39; -> '
+		inner := tagRe.ReplaceAllString(transcriptLinkRe.ReplaceAllString(m[2], " "), " ") // drop <a> control tags
+		inner = playGlyphRe.ReplaceAllString(inner, " ")                                   // drop play glyphs + timestamp
+		inner = html.UnescapeString(inner)                                                 // &#39; -> '
 		inner = strings.TrimSpace(wsRe.ReplaceAllString(inner, " "))
 		if inner != "" {
 			segs = append(segs, Segment{Seconds: secs, Text: inner})
@@ -54,8 +58,11 @@ func TextInRange(segs []Segment, startSec, endSec int) string {
 	return strings.Join(parts, " ")
 }
 
-// listingRe matches "<a href="/episodes/7950">601:" — internal id then episode number.
-var listingRe = regexp.MustCompile(`/episodes/(\d+)"[^>]*>\s*(\d+):`)
+// fullListingRe also captures older titles which have no episode number.
+var fullListingRe = regexp.MustCompile(`/episodes/(\d+)/?"[^>]*>\s*([^<]+)</a>`)
+
+// listingRe captures the internal ID and explicit episode number.
+var listingRe = regexp.MustCompile(`/episodes/(\d+)/?"[^>]*>\s*(\d+):`)
 
 // parseShowListing maps Connected episode number -> David Smith internal id.
 func parseShowListing(htmlStr string) map[int]int {
@@ -85,7 +92,7 @@ func firstListedEpisode(htmlStr string) int {
 
 // FetchTranscript downloads and parses an episode transcript by internal id.
 func FetchTranscript(ctx context.Context, internalID int) ([]Segment, error) {
-	u := fmt.Sprintf("%s/episodes/%d", BaseURL, internalID)
+	u := fmt.Sprintf("%s/episodes/%d/", BaseURL, internalID)
 	body, err := getBody(ctx, u)
 	if err != nil {
 		return nil, err
@@ -95,7 +102,7 @@ func FetchTranscript(ctx context.Context, internalID int) ([]Segment, error) {
 
 // InternalID resolves a Connected episode number to a David Smith internal id.
 func InternalID(ctx context.Context, episodeNumber int) (int, error) {
-	u := fmt.Sprintf("%s/shows/%d", BaseURL, ConnectedShow)
+	u := fmt.Sprintf("%s/shows/%d/", BaseURL, ConnectedShow)
 	body, err := getBody(ctx, u)
 	if err != nil {
 		return 0, err
@@ -103,6 +110,23 @@ func InternalID(ctx context.Context, episodeNumber int) (int, error) {
 	m := parseShowListing(string(body))
 	id, ok := m[episodeNumber]
 	if !ok {
+		// Older entries on the current site omit the episode number. Resolve
+		// those titles against the feed instead of inventing an episode ID.
+		eps, feedErr := feed.Fetch(ctx)
+		if feedErr != nil {
+			return 0, feedErr
+		}
+		for _, ep := range eps {
+			if ep.Number != episodeNumber {
+				continue
+			}
+			for _, item := range fullListingRe.FindAllStringSubmatch(string(body), -1) {
+				if html.UnescapeString(item[2]) == ep.Title {
+					id, _ := strconv.Atoi(item[1])
+					return id, nil
+				}
+			}
+		}
 		newest := firstListedEpisode(string(body))
 		if newest > 0 {
 			return 0, &NoTranscriptError{Episode: episodeNumber, Newest: newest}
@@ -126,7 +150,7 @@ func (e *NoTranscriptError) Error() string {
 
 // NewestTranscribed returns the highest episode number David Smith has transcribed.
 func NewestTranscribed(ctx context.Context) (int, error) {
-	body, err := getBody(ctx, fmt.Sprintf("%s/shows/%d", BaseURL, ConnectedShow))
+	body, err := getBody(ctx, fmt.Sprintf("%s/shows/%d/", BaseURL, ConnectedShow))
 	if err != nil {
 		return 0, err
 	}

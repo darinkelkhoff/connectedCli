@@ -12,7 +12,7 @@ It was inspired by Stephen saying "`connected --exit`" on [episode 605](https://
 `conctl` is a single, self-contained Go binary that stitches together the public data the show already publishes:
 
 - episodes, chapters, and show notes come from the Connected RSS feed.
-- transcripts are from podcastsearch.david-smith.org (thank you David Smith)
+- transcripts are from podsearch.david-smith.org (thank you David Smith)
 - the Rickies data comes from rickies.net/api/v1 (thanks to Jason Biatek) and https://rickies.co (thanks Lex Postma)
 - local AI (via the `--llm` flag calls your your already-installed claude / codex CLI
 
@@ -111,13 +111,15 @@ You can target any specific episode with a positional number (`conctl intro 601`
 
 ## Search
 
-`conctl search <query>` runs against David Smith's Whisper transcripts and groups results by episode, with the matched term highlighted. In a terminal, each timestamp is a clickable link to that exact second on the transcript site:
+`conctl search <query>` queries the compact Pagefind index published alongside David Smith's Whisper transcripts and groups results by episode, with the matched term highlighted. In a terminal, each timestamp is a clickable link to that exact second on the transcript site:
 
 ```text
 #601 I Love Wrists:
   01:40:25  … the best thing you can say about the Vision Pro, I think. …
   01:40:19  … Tim Cook says about the Vision Pro, it's tomorrow's engineering …
 ```
+
+Search matches word beginnings; wrap a phrase in double quotes for an exact phrase (`conctl search '"vision pro"'`). Multiword queries require every word in the episode. Results follow the site’s episode order, with matching lines in timestamp order. The CLI downloads only relevant word-index chunks and matching episode excerpts. Immutable resources are cached under the operating system’s cache directory (`conctl/pagefind`); deleting that folder clears the cache. No browser or JavaScript runtime is required.
 
 Add `--json` for `{episodeNumber, episodeTitle, time, seconds, snippet, url}` objects.
 
@@ -177,7 +179,7 @@ conctl notes --json
 conctl exit 601 --json                # { episode, chapter, text }
 ```
 
-Because `conctl` reads only public data and never writes anything, it's safe to hand to an agent.  I mean, as safe as anything vibe-coded could be. 
+Because `conctl` reads only public data and only writes a local search cache, it's safe to hand to an agent.  I mean, as safe as anything vibe-coded could be.
 
 A ready-to-use agent guide — with the full `--json` schemas, caveats, and `jq` recipes — lives in [`SKILL.md`](SKILL.md).
 
@@ -219,7 +221,7 @@ Building from source, project layout, and the release process live in [DEVELOPME
 
 It couldn't exist without the following members of the community:
 - [Connected](https://relay.fm/connected) by Myke Hurley, Federico Viticci, and Stephen Hackett (Relay (probably not) FM)
-- [Podcast Search](https://podcastsearch.david-smith.org/) by David Smith
+- [Podcast Search](https://podsearch.david-smith.org/) by David Smith
 - [rickies.net](https://rickies.net/) by jbiatek
 - [rickies.co](https://rickies.co/) by Lex Postma
 - Inspired by [remctl](https://github.com/viticci/remctl) by Federico Viticci

@@ -7,7 +7,7 @@ description: Use when the user asks about the Connected podcast (Relay FM — My
 
 `conctl` is a read-only macOS CLI for the [Connected](https://relay.fm/connected)
 podcast. It reads only public data (the RSS feed, David Smith's transcript site,
-the rickies.net API) and never writes anything, so it is safe to run freely.
+the rickies.net API) and only writes a local search cache, so it is safe to run freely.
 
 **Always pass `--json`.** Human output is for terminals; `--json` is stable,
 goes to stdout, and is what you should parse. Notes/spinners/errors go to stderr.
@@ -40,7 +40,7 @@ Returns an array of hits:
 ```json
 [{ "episodeInternalId": 7950, "episodeNumber": 601, "episodeTitle": "I Love Wrists",
    "time": "01:40:25", "seconds": 6025, "snippet": "…",
-   "url": "https://podcastsearch.david-smith.org/episodes/7950#6025" }]
+   "url": "https://podsearch.david-smith.org/episodes/7950#6025" }]
 ```
 `seconds` is the exact offset; `url` deep-links to that moment.
 
@@ -141,7 +141,7 @@ Each round (`main-game`, `the-flexies`) has `picks[]` (each with `host`, `text`,
 - **`--play` requires `ffmpeg`**; everything else is dependency-free except
   **`--llm`, which requires `claude` or `codex` on PATH**. Both fail with a clear
   stderr message if the tool is missing.
-- **Read-only.** conctl never modifies anything.
+- **Read-only sources.** conctl never modifies remote data. Search caches immutable Pagefind chunks and excerpts in the OS cache directory under `conctl/pagefind`. It does not download the whole transcript history. Queries match word prefixes; double-quoted phrases match adjacent words. Multiword queries require all terms in an episode.
 
 ## Recipes
 
